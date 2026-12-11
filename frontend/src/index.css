@@ -55,3 +55,12 @@ button { font: inherit; cursor: pointer; }
   .chat-area { padding: 12px; }
   .row { flex-direction: column; gap: 2px; }
 }
+
+.del { margin-left: auto; align-self: center; flex-shrink: 0; border: 0; background: none; color: var(--sub); font-size: 1.05rem; width: 36px; height: 36px; border-radius: 50%; }
+.del:hover { background: #0001; color: #b42318; }
+
+.chats li.past { background: #e6e8ea; }
+.chats li.past:hover { background: #dcdfe1; }
+.chats li.past.active { background: #d2d6d9; }
+.chats li.past .name, .chats li.past .line2, .chats li.past .time { color: #8a949a; }
+.chats li.past .avatar { filter: grayscale(1); opacity: .7; }

@@ -4,8 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "dev": "concurrently -n api,web -c green,cyan \"npm --prefix backend start\" \"npm --prefix frontend run dev\""
-},
+    "dev": "concurrently -n api,web -c green,cyan \"npm --prefix backend start\" \"npm --prefix frontend run dev\""
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",

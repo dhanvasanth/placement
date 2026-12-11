@@ -24,6 +24,8 @@ const short = (iso) => {
     ? x.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
     : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 };
+const todayStr = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
+const isPast = (d) => !!d && d < todayStr();
 const isClosed = (iso) => iso && new Date(iso) < new Date();
 
 function Row({ k, v }) {
@@ -44,30 +46,46 @@ export default function App() {
   const [tab, setTab] = useState('eligible');
   const [data, setData] = useState({ eligible: [], shortlist: [], syncedAt: null });
   const [selId, setSelId] = useState(null);
-  const [syncing, setSyncing] = useState(false);
+  //const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState('');
-  const [fresh, setFresh] = useState(null);
+  //const [fresh, setFresh] = useState(null);
 
+  const syncing = !!data.sync?.running;
+
+  async function refresh() {
+    try { setData(await j('/api/dashboard')); } catch {}
+  }
   async function sync() {
-    setSyncing(true);
     setError('');
     try {
-      const d = await j('/api/sync', { method: 'POST' });
-      setFresh(d.fresh);
-      setData(d);
+      await j('/api/sync', { method: 'POST' });
+      await refresh();
     } catch (e) {
       setError(e.message);
-    } finally {
-      setSyncing(false);
+    }
+  }
+    async function remove(id) {
+    if (!window.confirm('Remove this from the list?')) return;
+    try {
+      await j('/api/hide', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (selId === id) setSelId(null);
+      await refresh();
+    } catch (e) {
+      setError(e.message);
     }
   }
 
+  useEffect(() => { refresh().then(sync); }, []);
+
   useEffect(() => {
-    (async () => {
-      try { setData(await j('/api/dashboard')); } catch {}  // instant, from cache
-      sync();                                               // then refresh from Gmail
-    })();
-  }, []);
+    if (!syncing) return;
+    const t = setInterval(refresh, 3000);
+    return () => clearInterval(t);
+  }, [syncing]);
 
   const list = data[tab] || [];
   const sel = list.find((x) => x.id === selId);
@@ -90,11 +108,14 @@ export default function App() {
         </div>
 
         <div className={`status ${error ? 'err' : ''}`}>
-          {error ||
+                    {error ||
+            data.sync?.error ||
             (syncing
-              ? 'Checking Gmail…'
+              ? data.sync.total
+                ? `Reading mails… ${data.sync.done}/${data.sync.total}`
+                : 'Checking Gmail…'
               : data.syncedAt
-              ? `Synced ${short(data.syncedAt)}${fresh != null ? ` · ${fresh} new mail(s)` : ''}`
+              ? `Synced ${short(data.syncedAt)}${data.sync?.fresh ? ` · ${data.sync.fresh} new mail(s)` : ''}`
               : 'Not synced yet')}
         </div>
 
@@ -105,7 +126,11 @@ export default function App() {
             </li>
           )}
           {list.map((c) => (
-            <li key={c.id} className={c.id === selId ? 'active' : ''} onClick={() => setSelId(c.id)}>
+            <li
+              key={c.id}
+              className={`${c.id === selId ? 'active' : ''} ${tab === 'shortlist' && isPast(c.date) ? 'past' : ''}`}
+              onClick={() => setSelId(c.id)}
+            >
               <Avatar name={c.company} />
               <div className="meta">
                 <div className="line1">
@@ -125,6 +150,18 @@ export default function App() {
                   )}
                 </div>
               </div>
+              {tab === 'shortlist' && (
+                <button
+                  className="del"
+                  title="Remove"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove(c.id);
+                  }}
+                >
+                  🗑
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -151,6 +188,8 @@ export default function App() {
                 {tab === 'eligible' ? (
                   <>
                     <Row k="Category" v={sel.category} />
+                    <Row k="Summary" v={sel.summary} />
+                    <Row k="How to apply" v={sel.howToApply} />
                     <Row k="CTC" v={sel.ctcText} />
                     <Row k="Stipend" v={sel.stipend} />
                     <Row
@@ -179,6 +218,8 @@ export default function App() {
                     <Row k="Time" v={sel.time} />
                     <Row k="Venue" v={sel.venue} />
                     <Row k="Mode" v={sel.mode} />
+                    <Row k="Summary" v={sel.summary} />
+                    <Row k="Instructions" v={sel.instructions} />
                     <Row k="Mail subject" v={sel.subject} />
                   </>
                 )}

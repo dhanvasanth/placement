@@ -1,10 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
-import { sync } from './src/sync.js';
-import { getDb } from './src/cache.js';
+//import { sync } from './src/sync.js';
+import { getDb, save } from './src/cache.js';
 import { eligibility } from './src/rules.js';
-
+import { startSync, syncState } from './src/sync.js';
 const app = express();
+app.use(express.json());
 
 function buildDashboard() {
   const db = getDb();
@@ -22,12 +23,13 @@ function buildDashboard() {
   }
 
   const shortlistAll = mails.filter((m) => m.type === 'shortlist');
-  const shortlist = shortlistAll.filter((m) => m.matched);
+  const shortlist = shortlistAll.filter((m) => m.matched && !m.hidden);
 
   return {
     eligible,
     shortlist,
     syncedAt: db.meta.syncedAt || null,
+    sync: { ...syncState },
     stats: {
       mailsStored: mails.length,
       registrations: seen.size,
@@ -36,18 +38,24 @@ function buildDashboard() {
   };
 }
 
+
+
+
+
 app.get('/api/dashboard', (req, res) => res.json(buildDashboard()));
 
-app.post('/api/sync', async (req, res) => {
-  try {
-    const { fresh } = await sync();
-    res.json({ ...buildDashboard(), fresh });
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: e.message });
-  }
+app.post('/api/sync', (req, res) => {
+  startSync();
+  res.json({ started: true });
 });
-
+app.post('/api/hide', (req, res) => {
+  const m = getDb().mails[req.body?.id];
+  if (m) {
+    m.hidden = true;
+    save();
+  }
+  res.json({ ok: true });
+});
 // Debug view: every stored mail with the eligibility decision (use this to check the parser)
 app.get('/api/debug/all', (req, res) => {
   const out = Object.values(getDb().mails)
